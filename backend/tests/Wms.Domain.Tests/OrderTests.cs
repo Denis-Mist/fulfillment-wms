@@ -1,3 +1,4 @@
+using Wms.Domain.Common;
 using Wms.Domain.Entities;
 using Wms.Domain.Enums;
 
@@ -38,6 +39,10 @@ public class OrderTests
     public void Cancelled_is_not_a_sale_and_on_time_compares_ship_by()
     {
         Assert.False(Make(OrderStatus.Cancelled, Now).CountsAsSale);
+        var picking = Make(OrderStatus.Picking, Now);
+        picking.MarkPicked();
+        Assert.Equal(OrderStatus.Picked, picking.Status);
+        Assert.Throws<DomainConflictException>(() => Make(OrderStatus.Shipped, Now, Now).MarkPicked());
         Assert.True(Make(OrderStatus.Shipped, Now, Now.AddHours(-1)).ShippedOnTime);
         Assert.False(Make(OrderStatus.Shipped, Now, Now.AddHours(1)).ShippedOnTime);
     }

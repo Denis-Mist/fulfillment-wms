@@ -68,13 +68,16 @@ public sealed class FboHandler(IAppDbContext db, IUnitOfWork uow, WarehouseScope
         if (!ctx.IsSeller) return [];
         var visible = await warehouses.VisibleWarehouseIdsAsync(ctx, ct);
         var stock = await db.Stock.AsNoTracking().Where(s => s.SellerId == ctx.OrganizationId).OrderBy(s => EF.Property<long>(s, "Seq")).ToListAsync(ct);
+        var zones = await ZoneTypesAsync(stock.Select(s => s.LocationId), ct);
         var l = await Lookups.LoadAsync(db, ct);
         return stock.Where(s => visible is null || visible.Contains(s.WarehouseId))
             .GroupBy(s => (s.ProductId, s.WarehouseId))
             .Select(g =>
             {
                 var p = l.Products.GetValueOrDefault(g.Key.ProductId);
-                return new FboStockOptionDto(g.Key.ProductId, p?.Sku ?? string.Empty, p?.Name ?? string.Empty, g.Sum(s => s.Free), g.Key.WarehouseId,
+                var available = g.Sum(s => (long)s.AvailableIn(ZoneOf(zones, s.LocationId)));
+                return new FboStockOptionDto(g.Key.ProductId, p?.Sku ?? string.Empty, p?.Name ?? string.Empty,
+                    (int)Math.Min(int.MaxValue, Math.Max(0, available)), g.Key.WarehouseId,
                     l.Warehouses.GetValueOrDefault(g.Key.WarehouseId) ?? string.Empty);
             })
             .Where(o => o.Available > 0)
@@ -109,10 +112,11 @@ public sealed class FboHandler(IAppDbContext db, IUnitOfWork uow, WarehouseScope
         var productIds = lines.Select(x => x.ProductId).Distinct().ToList();
         var stock = await db.Stock.AsNoTracking()
             .Where(s => productIds.Contains(s.ProductId) && s.WarehouseId == warehouseId && s.SellerId == sellerId).ToListAsync(ct);
+        var zones = await ZoneTypesAsync(stock.Select(s => s.LocationId), ct);
         foreach (var group in lines.GroupBy(x => x.ProductId))
         {
             var requested = group.Sum(x => (long)x.Quantity);
-            var available = stock.Where(s => s.ProductId == group.Key).Sum(s => (long)s.Free);
+            var available = stock.Where(s => s.ProductId == group.Key).Sum(s => (long)s.AvailableIn(ZoneOf(zones, s.LocationId)));
             if (requested > available)
             {
                 var sku = (await db.Products.AsNoTracking().FirstOrDefaultAsync(p => p.Id == group.Key, ct))?.Sku ?? group.Key;
@@ -214,6 +218,20 @@ public sealed class FboHandler(IAppDbContext db, IUnitOfWork uow, WarehouseScope
         "skuCount" => r => r.SkuCount,
         _ => null,
     };
+
+    private async Task<Dictionary<string, ZoneType>> ZoneTypesAsync(IEnumerable<string> locationIds, CancellationToken ct)
+    {
+        var ids = locationIds.Distinct().ToList();
+        if (ids.Count == 0) return [];
+        return await (
+            from loc in db.Locations.AsNoTracking()
+            join zone in db.Zones.AsNoTracking() on loc.ZoneId equals zone.Id
+            where ids.Contains(loc.Id)
+            select new { loc.Id, zone.Type }).ToDictionaryAsync(x => x.Id, x => x.Type, ct);
+    }
+
+    private static ZoneType? ZoneOf(IReadOnlyDictionary<string, ZoneType> zones, string locationId) =>
+        zones.TryGetValue(locationId, out var zone) ? zone : null;
 
     private sealed record Lookups(IReadOnlyDictionary<string, string> Orgs, IReadOnlyDictionary<string, string> Warehouses, IReadOnlyDictionary<string, Product> Products)
     {

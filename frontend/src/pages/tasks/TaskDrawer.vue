@@ -74,6 +74,9 @@ const cancel = useMutation({
     notify.success('Задание отменено', t.number)
     invalidate()
     void qc.invalidateQueries({ queryKey: ['picking-candidates'] })
+    void qc.invalidateQueries({ queryKey: ['orders'] })
+    void qc.invalidateQueries({ queryKey: ['orders-summary'] })
+    void qc.invalidateQueries({ queryKey: ['dashboard'] })
   },
   onError: (e) => notify.error(e),
 })

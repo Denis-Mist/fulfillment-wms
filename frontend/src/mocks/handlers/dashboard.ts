@@ -5,7 +5,7 @@ import { db } from '../db/store'
 import { DAY, isOrderActive } from '../db/seed'
 import type { OrderRecord } from '../db/types'
 import { problem, withAuth } from '../lib/http'
-import { inboundHasDiscrepancy, lookups, toInboundListItem, warehouseOccupancy } from '../lib/mappers'
+import { defectLocationIds, inboundHasDiscrepancy, lookups, shipable, toInboundListItem, warehouseOccupancy } from '../lib/mappers'
 import { scopedInbound, scopedOrders, visibleWarehouseIds } from '../lib/scope'
 import { api } from './api'
 
@@ -221,11 +221,12 @@ export const dashboardHandlers = [
         if (Date.parse(order.createdAt) < salesWindow || order.status === 'cancelled') continue
         for (const line of order.lines) soldByProduct.set(line.productId, (soldByProduct.get(line.productId) ?? 0) + line.quantity)
       }
+      const defect = defectLocationIds()
       const lowStock = products
         .map((product) => {
           const available = stock
             .filter((s) => s.productId === product.id)
-            .reduce((sum, s) => sum + s.quantity - s.reserved, 0)
+            .reduce((sum, s) => sum + shipable(s.quantity, s.reserved, s.locationId, defect), 0)
           const dailySales = (soldByProduct.get(product.id) ?? 0) / 30
           return {
             productId: product.id,

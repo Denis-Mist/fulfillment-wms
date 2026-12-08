@@ -14,7 +14,7 @@ import { DAY, HOUR } from '../db/seed'
 import { db } from '../db/store'
 import { localCollection } from '../lib/collection'
 import { readJson, countBy, listParams, paginate, param, problem, sortItems, withAuth, type MockContext } from '../lib/http'
-import { lookups } from '../lib/mappers'
+import { defectLocationIds, lookups, shipable } from '../lib/mappers'
 import { createRandom } from '../lib/random'
 import { canSee, visibleWarehouseIds } from '../lib/scope'
 import { api } from './api'
@@ -185,6 +185,7 @@ export const fboHandlers = [
       if (!ctx.org || ctx.org.type !== 'seller') return HttpResponse.json([])
       const l = lookups()
       const visible = visibleWarehouseIds(ctx)
+      const defect = defectLocationIds()
       const map = new Map<string, FboStockOption>()
       for (const s of db.data.stock) {
         if (s.sellerId !== ctx.org.id || (visible && !visible.has(s.warehouseId))) continue
@@ -198,7 +199,7 @@ export const fboHandlers = [
           warehouseId: s.warehouseId,
           warehouseName: l.warehouses.get(s.warehouseId)?.name ?? '',
         }
-        cur.available += s.quantity - s.reserved
+        cur.available += shipable(s.quantity, s.reserved, s.locationId, defect)
         map.set(key, cur)
       }
       return HttpResponse.json(
@@ -254,6 +255,7 @@ export const fboHandlers = [
         if (!lines.length) return problem(422, 'Добавьте товары в заявку')
         const requested = new Map<string, number>()
         for (const line of lines) requested.set(line.productId, (requested.get(line.productId) ?? 0) + line.quantity)
+        const defect = defectLocationIds()
         for (const [productId, quantity] of requested) {
           const available = db.data.stock
             .filter(
@@ -262,7 +264,7 @@ export const fboHandlers = [
                 s.warehouseId === input.warehouseId &&
                 s.sellerId === ctx.org!.id,
             )
-            .reduce((a, s) => a + s.quantity - s.reserved, 0)
+            .reduce((a, s) => a + shipable(s.quantity, s.reserved, s.locationId, defect), 0)
           if (quantity > available) {
             const p = lookups().products.get(productId)
             return problem(

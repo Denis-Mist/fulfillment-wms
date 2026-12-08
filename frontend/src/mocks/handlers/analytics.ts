@@ -23,6 +23,7 @@ import { visibleWarehouseIds } from '../lib/scope'
 import { api } from './api'
 
 const MANAGEMENT: Role[] = ['fc_owner', 'fc_manager']
+const plannedSlotMoves = new Map<string, { stockId: string; toCode: string }>()
 const HISTORY_DAYS = 56
 const BACKTEST_DAYS = 14
 /** Нормативы производительности, единиц в смену на сотрудника */
@@ -352,6 +353,7 @@ export const analyticsHandlers = [
               usedFree.add(target.id)
               const product = l.products.get(it.stock.productId)
               const id = `slot_${algorithm}_${it.stock.id}`
+              plannedSlotMoves.set(id, { stockId: it.stock.id, toCode: target.code })
               const affinityBonus = anchor ? 0.12 : 0
               const gain = Math.round(it.picks * (d - locDistance(target)) * 2 * (1 + affinityBonus))
               moves.push({
@@ -414,7 +416,34 @@ export const analyticsHandlers = [
         const body = (await readJson(request)) as { ids?: string[] }
         if (!body.ids?.length) return problem(422, 'Не выбраны рекомендации', 'ids')
         const at = new Date().toISOString()
-        for (const id of body.ids) applied.upsert({ id, appliedAt: at })
+        for (const id of body.ids) {
+          applied.upsert({ id, appliedAt: at })
+          const plan = plannedSlotMoves.get(id)
+          if (!plan) continue
+          const source = db.data.stock.find((s) => s.id === plan.stockId)
+          if (!source) continue
+          const free = source.quantity - source.reserved
+          if (free <= 0) continue
+          const target = db.data.locations.find((l) => l.warehouseId === source.warehouseId && l.code === plan.toCode)
+          if (!target || target.id === source.locationId) continue
+          const left = source.quantity - free
+          if (left === 0 && source.reserved === 0) db.remove('stock', source.id)
+          else db.upsert('stock', { ...source, quantity: left })
+          const dest = db.data.stock.find(
+            (s) => s.productId === source.productId && s.locationId === target.id && s.sellerId === source.sellerId,
+          )
+          if (dest) db.upsert('stock', { ...dest, quantity: dest.quantity + free })
+          else
+            db.upsert('stock', {
+              id: `stk_${source.productId}_${target.id}_${Date.now()}`,
+              productId: source.productId,
+              sellerId: source.sellerId,
+              warehouseId: source.warehouseId,
+              locationId: target.id,
+              quantity: free,
+              reserved: 0,
+            })
+        }
         return HttpResponse.json({ applied: body.ids.length })
       },
       { roles: MANAGEMENT },

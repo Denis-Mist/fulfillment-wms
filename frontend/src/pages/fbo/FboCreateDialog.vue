@@ -43,13 +43,15 @@ const products = computed(() =>
     .map((s) => ({ value: s.productId, label: `${s.sku} · ${s.name}`, available: s.available })),
 )
 const availableOf = (id: string | null) => products.value.find((p) => p.value === id)?.available ?? 0
-const units = computed(() => lines.value.reduce((a, l) => a + (l.productId ? l.quantity : 0), 0))
+const requestedOf = (id: string) =>
+  lines.value.filter((l) => l.productId === id).reduce((a, l) => a + (Number(l.quantity) || 0), 0)
+const units = computed(() => lines.value.reduce((a, l) => a + (l.productId ? Number(l.quantity) || 0 : 0), 0))
 const valid = computed(
   () =>
     !!destination.value &&
     !!warehouseId.value &&
     lines.value.some((l) => l.productId && l.quantity > 0) &&
-    lines.value.every((l) => !l.productId || l.quantity <= availableOf(l.productId)),
+    lines.value.every((l) => !l.productId || requestedOf(l.productId) <= availableOf(l.productId)),
 )
 
 const create = useMutation({
@@ -142,7 +144,7 @@ const mpOptions = [
               <InputNumber
                 v-model="l.quantity"
                 :min="1"
-                :invalid="!!l.productId && l.quantity > availableOf(l.productId)"
+                :invalid="!!l.productId && requestedOf(l.productId) > availableOf(l.productId)"
                 fluid
               />
               <div v-if="l.productId" class="mt-0.5 text-xs text-secondary">

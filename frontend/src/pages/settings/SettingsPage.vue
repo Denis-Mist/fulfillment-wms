@@ -45,6 +45,16 @@ const canAdmin = computed(
   () => !!session.role && ['fc_owner', 'fc_manager', 'seller_owner'].includes(session.role),
 )
 const canRules = computed(() => !!session.role && ['fc_owner', 'fc_manager'].includes(session.role))
+const profileError = computed(() => {
+  const p = profile.value
+  if (!p) return null
+  if (!p.name.trim()) return 'Укажите название организации'
+  if (!/^\d{9}$/.test(p.bik ?? '')) return 'БИК должен состоять из 9 цифр'
+  if (!/^\d{20}$/.test(p.account ?? '')) return 'Расчётный счёт должен состоять из 20 цифр'
+  if (!/^\d{20}$/.test(p.corrAccount ?? '')) return 'Корр. счёт должен состоять из 20 цифр'
+  if (!/^\S+@\S+\.\S+$/.test(p.contactEmail ?? '')) return 'Некорректный email'
+  return null
+})
 
 const onSaved = (title: string) => ({
   onSuccess: () => {
@@ -182,7 +192,7 @@ const invited = computed(() => (team.value ?? []).filter((m) => m.status === 'in
           <div v-if="isPending || !profile" class="grid gap-4 lg:grid-cols-2">
             <Skeleton height="22rem" /><Skeleton height="16rem" />
           </div>
-          <form v-else class="space-y-4" @submit.prevent="saveProfile.mutate()">
+          <form v-else class="space-y-4" @submit.prevent="!profileError && saveProfile.mutate()">
             <div class="grid gap-4 lg:grid-cols-2">
               <SectionCard
                 v-for="g in ['org', 'bank'] as const"
@@ -208,8 +218,9 @@ const invited = computed(() => (team.value ?? []).filter((m) => m.status === 'in
                 </div>
               </SectionCard>
             </div>
+            <Message v-if="canAdmin && profileError" severity="warn" :closable="false">{{ profileError }}</Message>
             <div v-if="canAdmin" class="flex gap-2">
-              <Button type="submit" label="Сохранить реквизиты" v-tooltip="isDemo ? demoHint : undefined" :disabled="isDemo" :loading="saveProfile.isPending.value" />
+              <Button type="submit" label="Сохранить реквизиты" v-tooltip="isDemo ? demoHint : undefined" :disabled="isDemo || !!profileError" :loading="saveProfile.isPending.value" />
               <Button
                 label="Сбросить"
                 text

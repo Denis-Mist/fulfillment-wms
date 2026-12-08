@@ -34,9 +34,10 @@ const { data: warehouses, isPending: warehousesPending } = useQuery({
 const selectedId = ref('')
 watch(
   [warehouses, () => session.warehouseId],
-  ([list, preferred]) => {
+  ([list, preferred], prev) => {
     if (!list?.length) return
-    if (preferred && list.some((w) => w.id === preferred)) selectedId.value = preferred
+    const preferredChanged = !prev || prev[1] !== preferred
+    if (preferredChanged && preferred && list.some((w) => w.id === preferred)) selectedId.value = preferred
     else if (!list.some((w) => w.id === selectedId.value)) selectedId.value = list[0]!.id
   },
   { immediate: true },

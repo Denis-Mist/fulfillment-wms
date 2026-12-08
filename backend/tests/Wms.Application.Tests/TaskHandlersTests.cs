@@ -92,8 +92,10 @@ public class TaskHandlersTests : IDisposable
         Assert.Equal(WarehouseTaskStatus.Done, done.Status);
 
         Assert.All(_db.Orders.Where(o => o.Id != "ord_3"), o => Assert.Equal(OrderStatus.Picked, o.Status));
-        var packing = _db.Tasks.Single(t => t.Id == "tsk_pord_1");
-        Assert.Equal("l_pak", packing.Items.Single().LocationId);
+        var packing = _db.Tasks.Where(t => t.Type == TaskType.Packing).ToList();
+        Assert.Equal(2, packing.Count);
+        Assert.Equal(2, packing.Select(t => t.Number).Distinct().Count());
+        Assert.Equal("l_pak", packing.Single(t => t.Id == "tsk_pord_1").Items.Single().LocationId);
         var summary = await Queries.SummaryAsync(Office, null, null, default);
         Assert.Equal(1, summary.DoneToday);
         Assert.Equal(2, summary.Unassigned);
@@ -216,5 +218,28 @@ public class TaskHandlersTests : IDisposable
         var ex = await Assert.ThrowsAsync<AppException>(() => Commands.AssignAsync(Office, batch.Id, "usr_does_not_exist", default));
         Assert.Equal((404, "Сотрудник не найден"), (ex.Status, ex.Title));
         Assert.Equal(WarehouseTaskStatus.New, _db.Tasks.Single(t => t.Id == batch.Id).Status);
+    }
+
+    [Fact]
+    public async Task Seller_does_not_see_pick_lists_or_other_sellers_stock()
+    {
+        var sellerOrg = _db.Organizations.Single(o => o.Id == "org_s");
+        var seller = new User("usr_s", "s@x.ru", "h", "Селлер", null, false);
+        seller.JoinOrganization(sellerOrg, Role.SellerOwner);
+        _db.Users.Add(seller);
+        _db.Contracts.Add(new Contract("ctr_1", "org_fc", "org_s", ["wh_1"], Now));
+        _db.Organizations.Add(new Organization("org_other", OrganizationType.Seller, "Чужой", "9", "М", OrganizationStatus.Active, Now));
+        _db.Products.Add(new Product("prd_x", "org_other", "ZZZ", "Чужой товар", "Еда", "999", null, 10, 100, 0.5, false, false));
+        _db.Stock.Add(new StockItem("stk_x", "prd_x", "org_other", "wh_1", "l_a", 4, 1));
+        _db.SaveChanges();
+
+        var batch = await Picking.CreateBatchAsync(Office, ["ord_1"], "optimized", default);
+        var ctx = new RequestContext("usr_s", "org_s", Role.SellerOwner, OrganizationStatus.Active, OrganizationType.Seller);
+        Assert.Equal(404, (await Assert.ThrowsAsync<AppException>(() => Queries.DetailsAsync(ctx, batch.Id, default))).Status);
+
+        var cell = await Work.LookupAsync(ctx, "A-01-1", default);
+        Assert.Contains(cell.Rows, r => r.Primary == "Банан");
+        Assert.DoesNotContain(cell.Rows, r => r.Primary == "Чужой товар");
+        Assert.Equal(404, (await Assert.ThrowsAsync<AppException>(() => Work.LookupAsync(ctx, "999", default))).Status);
     }
 }

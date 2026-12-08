@@ -57,7 +57,7 @@ const { data, isPending } = useQuery({
 const approve = useMutation({
   mutationFn: () => analyticsApi.approvePlan({ warehouseId: warehouseId.value, algorithm: algorithm.value }),
   onSuccess: () => {
-    notify.success('План персонала утверждён', 'Рекомендация передана в график смен')
+    notify.success('План персонала утверждён', 'Численность сохранена в прогнозе')
     void qc.invalidateQueries({ queryKey: ['analytics-forecast'] })
   },
   onError: (e) => notify.error(e),
@@ -66,7 +66,7 @@ const approve = useMutation({
 function askApprove() {
   confirm.require({
     header: 'Утвердить план персонала?',
-    message: `Рекомендованная численность на ${horizon.value} дней будет зафиксирована как план смен. Её можно скорректировать вручную в разделе «Сотрудники и смены».`,
+    message: `Рекомендованная численность на ${horizon.value} дней будет сохранена как утверждённый план прогноза.`,
     acceptLabel: 'Утвердить',
     rejectLabel: 'Отмена',
     accept: () => approve.mutate(),

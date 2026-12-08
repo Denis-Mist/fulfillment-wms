@@ -47,6 +47,10 @@ public class FboHandlerTests : IDisposable
     [Fact]
     public async Task Stock_options_sum_free_stock_for_seller_only()
     {
+        _db.Zones.Add(new Zone("z_d", "wh_1", "DEF", "Брак", ZoneType.Defect));
+        _db.Locations.Add(new StorageLocation("l_d", "wh_1", "z_d", "D-01", 1, 1, 1, 10));
+        _db.Stock.Add(new StockItem("stk_def", "prd_1", "org_s", "wh_1", "l_d", 40, 0));
+        _db.SaveChanges();
         var options = await Handler.StockOptionsAsync(Seller, default);
         var single = Assert.Single(options);
         Assert.Equal(13, single.Available);

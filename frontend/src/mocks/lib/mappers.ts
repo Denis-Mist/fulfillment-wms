@@ -6,6 +6,17 @@ import { db } from '../db/store'
 import { isOrderActive } from '../db/seed'
 import type { InboundRecord, OrderRecord, OrgRecord, ProductRecord, UserRecord, WarehouseRecord } from '../db/types'
 
+/** Ячейки зоны брака: их остаток нельзя отгружать и отдавать на FBO. */
+export function defectLocationIds(): Set<string> {
+  const zones = new Set(db.data.zones.filter((z) => z.type === 'defect').map((z) => z.id))
+  return new Set(db.data.locations.filter((l) => zones.has(l.zoneId)).map((l) => l.id))
+}
+
+export function shipable(quantity: number, reserved: number, locationId: string, defect: Set<string>) {
+  if (defect.has(locationId)) return 0
+  return Math.max(0, quantity - reserved)
+}
+
 /** Индексы для быстрых join'ов внутри одного запроса */
 export function lookups() {
   return {

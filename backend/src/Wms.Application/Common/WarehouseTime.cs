@@ -16,6 +16,17 @@ public static class WarehouseTime
 
     public static DateTimeOffset Local(DateTimeOffset now) => TimeZoneInfo.ConvertTime(now, Zone);
 
+    /// <summary>Полночь текущих местных суток.</summary>
+    public static DateTimeOffset StartOfDay(DateTimeOffset now)
+    {
+        var local = Local(now);
+        return new DateTimeOffset(local.Date, local.Offset);
+    }
+
+    /// <summary>Календарный день склада, yyyy-MM-dd.</summary>
+    public static string DayKey(DateTimeOffset t) =>
+        Local(t).ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
+
     /// <summary>День недели, 0 — понедельник.</summary>
     /// <summary>Конец текущих местных суток (23:59:59.999).</summary>
     public static DateTimeOffset EndOfDay(DateTimeOffset now)

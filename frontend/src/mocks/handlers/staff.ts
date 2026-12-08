@@ -182,6 +182,15 @@ export const staffHandlers = [
           roleOverride: input.role,
         }
         profiles.upsert(next)
+        const user = db.data.users.find((u) => u.id === rec.id)
+        if (user) {
+          db.upsert('users', {
+            ...user,
+            memberships: user.memberships.map((m) =>
+              m.organizationId === ctx.org!.id ? { ...m, role: input.role } : m,
+            ),
+          })
+        }
         return HttpResponse.json(toEmployee(ctx, next))
       },
       { roles: ['fc_owner', 'fc_manager'] },

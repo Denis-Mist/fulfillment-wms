@@ -27,6 +27,7 @@ const { data, isPending } = useQuery({
   enabled: computed(() => !!id.value && visible.value),
 })
 const p = computed(() => (data.value?.id === id.value ? data.value : undefined))
+const hasStock = computed(() => (p.value?.stock ?? []).some((s) => s.quantity > 0))
 
 const info = computed(() =>
   p.value
@@ -82,8 +83,8 @@ const archive = useMutation({
           size="small"
           severity="secondary"
           outlined
-          v-tooltip="isDemo ? demoHint : undefined"
-          :disabled="isDemo"
+          v-tooltip="isDemo ? demoHint : !p.archived && hasStock ? 'Нельзя архивировать товар с остатком' : undefined"
+          :disabled="isDemo || (!p.archived && hasStock)"
           :loading="archive.isPending.value"
           @click="archive.mutate()"
         >

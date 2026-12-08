@@ -301,9 +301,22 @@ public sealed class AnalyticsHandler(IAppDbContext db, IUnitOfWork uow, IClock c
         else db.Stock.Add(new StockItem($"stk_{source.ProductId}_{target.Id}_{nowSuffix()}", source.ProductId, source.SellerId,
             source.WarehouseId, target.Id, qty, 0));
         if (source.IsEmpty) db.Stock.Remove(source);
+        await RecordMoveAsync(ctx, source, product, qty, move.FromCell, move.ToCell, ct);
 
         string nowSuffix() => clock.UtcNow.ToUnixTimeMilliseconds().ToString();
         return true;
+    }
+
+    private async Task RecordMoveAsync(RequestContext ctx, StockItem source, Product? product, int qty, string from, string to, CancellationToken ct)
+    {
+        var now = clock.UtcNow;
+        var actor = await db.Users.AsNoTracking().Where(u => u.Id == ctx.UserId).Select(u => u.FullName).FirstOrDefaultAsync(ct) ?? "—";
+        var warehouseName = await db.Warehouses.AsNoTracking().Where(w => w.Id == source.WarehouseId).Select(w => w.Name).FirstOrDefaultAsync(ct) ?? string.Empty;
+        var sellerName = await db.Organizations.AsNoTracking().Where(o => o.Id == source.SellerId).Select(o => o.Name).FirstOrDefaultAsync(ct) ?? string.Empty;
+        var count = await db.StockOperations.LongCountAsync(ct);
+        db.StockOperations.Add(new StockOperation($"op_slot_{source.Id}_{now.ToUnixTimeMilliseconds()}", StockOperation.NumberFor(count),
+            OperationType.Move, now, actor, source.WarehouseId, warehouseName, source.ProductId, product?.Sku ?? string.Empty,
+            product?.Name ?? string.Empty, sellerName, qty, from, to, comment: "Слоттинг"));
     }
 
     public async Task<KpiReport> KpiAsync(RequestContext ctx, string? warehouseId, string? sellerId, int? periodParam, CancellationToken ct)

@@ -255,7 +255,7 @@ export const CABINETS: CabinetDef[] = [
             title: 'Биллинг',
             description: 'Тарифы, начисления и акты.',
             icon: Wallet,
-            roles: FC_COMMERCE,
+            roles: [...FC_COMMERCE, 'fc_manager'],
             planned: [
               'Тарифы на хранение, операции и дополнительные услуги',
               'Автоматические начисления по факту операций',
@@ -556,6 +556,14 @@ export const CABINETS: CabinetDef[] = [
             title: 'Сканер',
             icon: ScanBarcode,
             planned: ['Информация по ячейке или товару по штрихкоду', 'Быстрое перемещение'],
+          },
+          {
+            name: 'returns',
+            page: () => import('@/pages/returns/ReturnsPage.vue'),
+            path: 'returns',
+            title: 'Возвраты',
+            icon: Undo2,
+            roles: ['fc_receiver'],
           },
         ],
       },

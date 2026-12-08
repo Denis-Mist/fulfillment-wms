@@ -462,7 +462,7 @@ export const stockHandlers = [
         const input = await body<{ stockId: string; counted: number; comment?: string }>(request)
         const s = stockFor(ctx, input.stockId)
         if (s instanceof Response) return s
-        if (!Number.isInteger(input.counted) || input.counted < 0)
+        if (!Number.isInteger(input.counted) || input.counted < 0 || input.counted > 2147483647)
           return problem(422, 'Фактическое количество не может быть отрицательным')
         if (input.counted < s.reserved)
           return problem(

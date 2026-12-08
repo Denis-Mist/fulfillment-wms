@@ -81,6 +81,7 @@ public class StaffHandlerTests : IDisposable
 
         var dto = await Handler.UpdateAsync(Owner, "usr_a", new EmployeeInput(Role.FcPacker, "wh_2", ["z_1", "z_2"], [Skill.Packing], true), default);
         Assert.Equal(Role.FcPacker, dto.Role);
+        Assert.Equal(Role.FcPacker, _db.Users.Single(u => u.Id == "usr_a").Memberships.Single().Role);
         Assert.Equal(45, dto.Norm);
         Assert.Equal(["z_2"], dto.ZoneIds);
         Assert.Equal("Второй", dto.WarehouseName);

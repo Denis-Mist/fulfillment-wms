@@ -145,6 +145,7 @@ public class StockHandlersTests : IDisposable
         Assert.Equal((-2, 10, 8, ErrorReason.Shortage), (inv.Quantity, inv.Expected, inv.Counted, inv.Reason));
         var ex = await Assert.ThrowsAsync<AppException>(() => Commands.InventoryAsync(Fc, new InventoryInput("stk_1", 3, null), default));
         Assert.Equal((409, "Факт меньше резерва"), (ex.Status, ex.Title));
+        Assert.Equal(422, (await Assert.ThrowsAsync<AppException>(() => Commands.InventoryAsync(Fc, new InventoryInput("stk_1", 2147483648d, null), default))).Status);
 
         var off = await Commands.WriteoffAsync(Fc, new WriteoffInput("stk_1", 4, "defect", null), default);
         Assert.Equal((-4, ErrorReason.Defect, "OP-20001"), (off.Quantity, off.Reason, off.Number));

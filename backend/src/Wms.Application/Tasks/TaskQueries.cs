@@ -134,6 +134,8 @@ public sealed class TaskQueryHandler(IAppDbContext db, TaskScope scope, WorkerDi
     public async Task<TaskDetailsDto> DetailsAsync(RequestContext ctx, string id, CancellationToken ct)
     {
         var task = await scope.FindAsync(ctx, id, ct);
+        // Селлеру задания склада не показываем: в одном листе отбора чужие заказы и ячейки.
+        if (ctx.IsSeller) throw TaskScope.NotFound();
         if (TaskRules.Workers.Contains(ctx.Role) && ctx.Role != Role.FcSupervisor && task.AssigneeId != ctx.UserId) throw TaskScope.NotFound();
         return (await TaskLookups.LoadAsync(db, [task], true, ct)).ToDetails(task, clock.UtcNow);
     }

@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using Wms.Application.Abstractions;
+using Wms.Application.Common;
 using Wms.Domain.Entities;
 using Wms.Domain.Enums;
 using Wms.Domain.Services;
@@ -149,8 +150,8 @@ public sealed class TaskLookups
     }
 }
 
-/// <summary>Начало текущих суток (UTC) — граница «сегодня» для выработки.</summary>
+/// <summary>Начало текущих суток склада (Москва) — граница «сегодня» для выработки.</summary>
 internal static class WorkDay
 {
-    public static DateTimeOffset Start(DateTimeOffset now) => new(now.UtcDateTime.Date, TimeSpan.Zero);
+    public static DateTimeOffset Start(DateTimeOffset now) => WarehouseTime.StartOfDay(now);
 }

@@ -54,4 +54,12 @@ public class User
     /// <summary>Членство по заголовку X-Organization-Id, иначе первое (как в моках).</summary>
     public Membership? ResolveMembership(string? organizationId) =>
         _memberships.FirstOrDefault(m => m.OrganizationId == organizationId) ?? _memberships.FirstOrDefault();
+
+    /// <summary>Роль в организации — та, что показана в карточке сотрудника и проверяется при входе.</summary>
+    public void SetMembershipRole(string organizationId, Role role)
+    {
+        var membership = _memberships.FirstOrDefault(m => m.OrganizationId == organizationId)
+            ?? throw new DomainException("Пользователь не состоит в организации");
+        membership.ChangeRole(role);
+    }
 }

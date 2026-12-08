@@ -17,4 +17,6 @@ public class Membership
     public string OrganizationId { get; private set; } = null!;
     public Role Role { get; private set; }
     public Organization? Organization { get; private set; }
+
+    internal void ChangeRole(Role role) => Role = role;
 }

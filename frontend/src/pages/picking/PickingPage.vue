@@ -86,6 +86,9 @@ const create = useMutation({
     void qc.invalidateQueries({ queryKey: ['picking-candidates'] })
     void qc.invalidateQueries({ queryKey: ['tasks'] })
     void qc.invalidateQueries({ queryKey: ['tasks-summary'] })
+    void qc.invalidateQueries({ queryKey: ['orders'] })
+    void qc.invalidateQueries({ queryKey: ['orders-summary'] })
+    void qc.invalidateQueries({ queryKey: ['dashboard'] })
     selectedTask.value = t.id
     drawer.value = true
   },
@@ -114,6 +117,9 @@ const createAuto = useMutation({
     void qc.invalidateQueries({ queryKey: ['picking-suggestions'] })
     void qc.invalidateQueries({ queryKey: ['tasks'] })
     void qc.invalidateQueries({ queryKey: ['tasks-summary'] })
+    void qc.invalidateQueries({ queryKey: ['orders'] })
+    void qc.invalidateQueries({ queryKey: ['orders-summary'] })
+    void qc.invalidateQueries({ queryKey: ['dashboard'] })
     if (r.tasks[0]) {
       selectedTask.value = r.tasks[0].id
       drawer.value = true

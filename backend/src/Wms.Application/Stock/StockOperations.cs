@@ -120,7 +120,7 @@ public sealed class StockCommandHandler(IAppDbContext db, StockReadModel stock, 
     public async Task<StockOperationDto> InventoryAsync(RequestContext ctx, InventoryInput? input, CancellationToken ct)
     {
         var s = await RequireAsync(ctx, input?.StockId, ct);
-        if (input!.Counted is not { } raw || raw != Math.Floor(raw) || raw < 0)
+        if (input!.Counted is not { } raw || raw != Math.Floor(raw) || raw < 0 || raw > int.MaxValue)
             throw AppException.Unprocessable("Фактическое количество не может быть отрицательным");
         var counted = (int)raw;
         if (counted < s.Reserved)

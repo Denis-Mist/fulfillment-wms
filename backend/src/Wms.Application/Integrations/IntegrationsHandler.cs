@@ -108,7 +108,12 @@ public sealed class IntegrationsHandler(IAppDbContext db, IUnitOfWork uow, ICloc
     {
         var products = await db.Products.AsNoTracking().Where(p => p.SellerId == orgId && !p.Archived).ToListAsync(ct);
         if (products.Count == 0) return [];
-        var qty = await db.Stock.AsNoTracking().Where(s => s.SellerId == orgId)
+        var defectIds = await (
+            from loc in db.Locations.AsNoTracking()
+            join zone in db.Zones.AsNoTracking() on loc.ZoneId equals zone.Id
+            where zone.Type == ZoneType.Defect
+            select loc.Id).ToListAsync(ct);
+        var qty = await db.Stock.AsNoTracking().Where(s => s.SellerId == orgId && !defectIds.Contains(s.LocationId))
             .GroupBy(s => s.ProductId)
             .Select(g => new { ProductId = g.Key, Amount = g.Sum(x => x.Quantity - x.Reserved) })
             .ToListAsync(ct);

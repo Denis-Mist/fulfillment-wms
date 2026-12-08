@@ -45,6 +45,8 @@ public sealed class StaffHandler(IAppDbContext db, IUnitOfWork uow, IClock clock
         if (!RoleRules.FulfillmentRoles.Contains(input.Role)) throw AppException.Unprocessable("Выберите роль");
         var zones = (await db.Zones.AsNoTracking().Where(z => z.WarehouseId == input.WarehouseId).Select(z => z.Id).ToListAsync(ct)).ToHashSet();
         profile.Update(input.Role, input.WarehouseId, input.ZoneIds ?? [], zones, input.Skills ?? [], input.Active);
+        var user = await db.Users.FirstAsync(u => u.Id == profile.Id, ct);
+        user.SetMembershipRole(ctx.OrganizationId!, input.Role);
         await uow.SaveChangesAsync(ct);
         return ToDto(profile, member, await WarehouseNamesAsync(ct), clock.UtcNow);
     }

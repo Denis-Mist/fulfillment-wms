@@ -81,8 +81,12 @@ public class Order
         if (Status == OrderStatus.Picking) Status = OrderStatus.Reserved;
     }
 
-    /// <summary>Отбор завершён.</summary>
-    public void MarkPicked() => Status = OrderStatus.Picked;
+    /// <summary>Отбор завершён. Другой статус не откатывается в «отобран».</summary>
+    public void MarkPicked()
+    {
+        if (Status != OrderStatus.Picking) throw new DomainConflictException("Заказ не в отборе");
+        Status = OrderStatus.Picked;
+    }
 
     public void ShiftTimes(TimeSpan delta)
     {

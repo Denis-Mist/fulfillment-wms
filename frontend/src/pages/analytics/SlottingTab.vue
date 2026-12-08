@@ -60,8 +60,9 @@ const apply = useMutation({
       ids: selected.value,
     }),
   onSuccess: (r) => {
-    notify.success(`Принято рекомендаций: ${r.applied}`, 'Перемещения переданы в очередь внутренних операций')
-    void qc.invalidateQueries({ queryKey: ['analytics-slotting'] })
+    notify.success(`Принято рекомендаций: ${r.applied}`, 'Свободный остаток перенесён в рекомендованные ячейки')
+    for (const key of ['analytics-slotting', 'stock', 'stock-summary', 'stock-operations', 'stock-operations-summary', 'warehouse-map'])
+      void qc.invalidateQueries({ queryKey: [key] })
   },
   onError: (e) => notify.error(e),
 })
@@ -69,7 +70,7 @@ const apply = useMutation({
 function askApply() {
   confirm.require({
     header: 'Принять рекомендации?',
-    message: `Будет сформировано ${selected.value.length} перемещений. Ожидаемое сокращение пробега — ${formatNumber(selectedGain.value)} м за 30 дней.`,
+    message: `Свободный остаток по ${selected.value.length} позициям будет перенесён в рекомендованные ячейки. Ожидаемое сокращение пробега — ${formatNumber(selectedGain.value)} м за 30 дней.`,
     acceptLabel: 'Принять',
     rejectLabel: 'Отмена',
     accept: () => apply.mutate(),

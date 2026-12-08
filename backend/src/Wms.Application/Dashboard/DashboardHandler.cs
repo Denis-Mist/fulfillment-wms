@@ -32,14 +32,14 @@ public sealed record LowStockItem(string ProductId, string Sku, string Name, int
 public sealed record SellerDashboardDto(SellerKpis Kpis, IReadOnlyList<AttentionItemDto> Attention, IReadOnlyList<SellerTrendPoint> Trend,
     IReadOnlyList<FulfillmentStock> Fulfillments, IReadOnlyList<LowStockItem> LowStock, IReadOnlyList<InboundListItemDto> RecentInbound);
 
-/// <summary>Дашборды ФЦ и селлера (mocks/handlers/dashboard.ts). Сутки считаются в UTC.</summary>
+/// <summary>Дашборды ФЦ и селлера (mocks/handlers/dashboard.ts). Сутки — календарь склада, Москва.</summary>
 public sealed class DashboardHandler(IAppDbContext db, IClock clock, OrderScope orders, InboundScope inbound)
 {
     private static readonly OrderStatus[] Pipeline = [OrderStatus.New, OrderStatus.Reserved, OrderStatus.Picking, OrderStatus.Picked, OrderStatus.Packed];
 
     public static int PeriodDays(string? period) => period switch { "7d" => 7, "90d" => 90, _ => 30 };
 
-    private static string DayKey(DateTimeOffset t) => t.UtcDateTime.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
+    private static string DayKey(DateTimeOffset t) => WarehouseTime.DayKey(t);
 
     private static List<string> Buckets(int days, DateTimeOffset today) =>
         Enumerable.Range(0, days).Select(i => DayKey(today.AddDays(-(days - 1 - i)))).ToList();
@@ -52,7 +52,7 @@ public sealed class DashboardHandler(IAppDbContext db, IClock clock, OrderScope 
     {
         if (!ctx.IsFulfillment) throw AppException.Forbidden("Дашборд доступен только фулфилмент-центрам");
         var now = clock.UtcNow;
-        var today = new DateTimeOffset(now.UtcDateTime.Date, TimeSpan.Zero);
+        var today = WarehouseTime.StartOfDay(now);
         var elapsed = now - today;
         var days = PeriodDays(period);
         if (string.IsNullOrEmpty(warehouseId)) warehouseId = null;
@@ -125,7 +125,7 @@ public sealed class DashboardHandler(IAppDbContext db, IClock clock, OrderScope 
         if (!ctx.IsSeller) throw AppException.Forbidden("Дашборд доступен только селлерам");
         var sellerId = ctx.OrganizationId!;
         var now = clock.UtcNow;
-        var today = new DateTimeOffset(now.UtcDateTime.Date, TimeSpan.Zero);
+        var today = WarehouseTime.StartOfDay(now);
         var days = PeriodDays(period);
         var periodStart = today.AddDays(-(days - 1));
         var prevStart = periodStart.AddDays(-days);
@@ -143,7 +143,7 @@ public sealed class DashboardHandler(IAppDbContext db, IClock clock, OrderScope 
         var inPeriod = list.Where(o => o.CreatedAt >= periodStart).ToList();
         var inPrev = list.Where(o => Between(o.CreatedAt, prevStart, periodStart)).ToList();
 
-        var monthStart = new DateTimeOffset(today.Year, today.Month, 1, 0, 0, 0, TimeSpan.Zero);
+        var monthStart = new DateTimeOffset(today.Year, today.Month, 1, 0, 0, 0, today.Offset);
         var monthDays = Math.Max(1, (int)Math.Ceiling((now - monthStart).TotalDays));
         var liters = stock.Sum(s => s.Quantity * (byId.GetValueOrDefault(s.ProductId)?.VolumeLiters ?? 1));
         var monthOrders = list.Where(o => o.CreatedAt >= monthStart).ToList();
@@ -152,9 +152,10 @@ public sealed class DashboardHandler(IAppDbContext db, IClock clock, OrderScope 
         var sold = new Dictionary<string, int>();
         foreach (var o in list.Where(o => o.CreatedAt >= today.AddDays(-30) && o.Status != OrderStatus.Cancelled))
             foreach (var l in o.Lines) sold[l.ProductId] = sold.GetValueOrDefault(l.ProductId) + l.Quantity;
+        var zones = await ZoneTypesAsync(stock.Select(s => s.LocationId), ct);
         var lowStock = products.Select(p =>
             {
-                var available = stock.Where(s => s.ProductId == p.Id).Sum(s => s.Quantity - s.Reserved);
+                var available = stock.Where(s => s.ProductId == p.Id).Sum(s => s.AvailableIn(ZoneOf(zones, s.LocationId)));
                 var daily = sold.GetValueOrDefault(p.Id) / 30.0;
                 return new LowStockItem(p.Id, p.Sku, p.Name, available, Math.Round(daily, 1, MidpointRounding.AwayFromZero),
                     daily > 0 ? (int)Math.Floor(available / daily) : 999);
@@ -190,6 +191,20 @@ public sealed class DashboardHandler(IAppDbContext db, IClock clock, OrderScope 
             lowStock.Take(6).ToList(),
             shipments.Where(i => i.Status != InboundStatus.Draft).OrderByDescending(i => i.ExpectedAt).Take(5).Select(lookups.ToListItem).ToList());
     }
+
+    private async Task<Dictionary<string, ZoneType>> ZoneTypesAsync(IEnumerable<string> locationIds, CancellationToken ct)
+    {
+        var ids = locationIds.Distinct().ToList();
+        if (ids.Count == 0) return [];
+        return await (
+            from loc in db.Locations.AsNoTracking()
+            join zone in db.Zones.AsNoTracking() on loc.ZoneId equals zone.Id
+            where ids.Contains(loc.Id)
+            select new { loc.Id, zone.Type }).ToDictionaryAsync(x => x.Id, x => x.Type, ct);
+    }
+
+    private static ZoneType? ZoneOf(IReadOnlyDictionary<string, ZoneType> zones, string locationId) =>
+        zones.TryGetValue(locationId, out var zone) ? zone : null;
 
     private static double OnTime(List<Order> list)
     {

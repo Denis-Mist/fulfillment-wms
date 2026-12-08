@@ -152,7 +152,7 @@ const isWorker = computed(() => !!form.value && WORKER_ROLES.includes(form.value
               >Отключённый сотрудник не может войти и получать задания</span
             >
           </span>
-          <ToggleSwitch v-model="form.active" :disabled="!editable" />
+          <ToggleSwitch v-model="form.active" :disabled="!editable || employee?.id === session.user?.id" />
         </label>
       </div>
       <div v-if="editable" class="flex gap-2">

@@ -74,14 +74,17 @@ public sealed class WorkTerminalHandler(IAppDbContext db, IUnitOfWork uow, Wareh
         {
             var orders = await db.Orders.Where(o => task.OrderIds.Contains(o.Id)).ToListAsync(ct);
             var pick = await PickContext.LoadAsync(db, orders.Select(o => o.WarehouseId).Distinct().ToList(), ct);
-            var number = "T-" + now.ToUnixTimeMilliseconds().ToString(System.Globalization.CultureInfo.InvariantCulture)[^6..];
+            var seq = await db.Tasks.LongCountAsync(ct);
+            var added = 0;
             foreach (var orderId in task.OrderIds)
             {
                 var order = orders.FirstOrDefault(o => o.Id == orderId);
-                if (order is null) continue;
+                if (order is null || order.Status != OrderStatus.Picking) continue;
                 order.MarkPicked();
                 var packId = $"tsk_p{order.Id}";
                 if (await db.Tasks.AnyAsync(t => t.Id == packId, ct)) continue;
+                var number = WarehouseTask.NumberFor(seq + added + 1);
+                added++;
                 db.Tasks.Add(WarehouseTask.PackingFor(packId, number, order.WarehouseId, task.OrganizationId, now, task.Priority, order.Id,
                     PickListBuilder.ForPacking(pick.PickItems([order]), pick.FirstLocation(order.WarehouseId, "PAK"))));
             }
@@ -101,7 +104,9 @@ public sealed class WorkTerminalHandler(IAppDbContext db, IUnitOfWork uow, Wareh
         if (location is not null)
         {
             var zone = await db.Zones.AsNoTracking().FirstOrDefaultAsync(z => z.Id == location.ZoneId, ct);
-            var rows = await db.Stock.AsNoTracking().Where(s => s.LocationId == location.Id && s.Quantity > 0).OrderBy(s => EF.Property<long>(s, "Seq")).ToListAsync(ct);
+            var rows = await db.Stock.AsNoTracking().Where(s => s.LocationId == location.Id && s.Quantity > 0
+                    && (!ctx.IsSeller || s.SellerId == ctx.OrganizationId))
+                .OrderBy(s => EF.Property<long>(s, "Seq")).ToListAsync(ct);
             var productIds = rows.Select(r => r.ProductId).ToList();
             var products = await db.Products.AsNoTracking().Where(p => productIds.Contains(p.Id)).ToDictionaryAsync(p => p.Id, ct);
             var orgs = await OrgNamesAsync(rows.Select(r => r.SellerId), ct);
@@ -110,10 +115,13 @@ public sealed class WorkTerminalHandler(IAppDbContext db, IUnitOfWork uow, Wareh
                 rows.Select(s => new LookupRowDto(s.Id, products.GetValueOrDefault(s.ProductId)?.Name ?? "—",
                     $"{products.GetValueOrDefault(s.ProductId)?.Sku ?? string.Empty} · {orgs.GetValueOrDefault(s.SellerId) ?? string.Empty}", s.Quantity, s.Reserved)).ToList());
         }
-        var product = await db.Products.AsNoTracking().Where(p => p.Barcode == value || p.Sku.ToUpper() == upper)
-            .OrderBy(p => EF.Property<long>(p, "Seq")).FirstOrDefaultAsync(ct);
-        if (product is null) throw AppException.NotFound("Ничего не найдено", $"Код «{value}» не соответствует ячейке или товару.");
-        var stock = await db.Stock.AsNoTracking().Where(s => s.ProductId == product.Id && s.Quantity > 0 && (visible == null || visible.Contains(s.WarehouseId)))
+        var productsQuery = db.Products.AsNoTracking().Where(p => p.Barcode == value || p.Sku.ToUpper() == upper);
+        if (ctx.IsSeller) productsQuery = productsQuery.Where(p => p.SellerId == ctx.OrganizationId);
+        var product = await productsQuery.OrderBy(p => EF.Property<long>(p, "Seq")).FirstOrDefaultAsync(ct);
+        if (product is null)
+            throw AppException.NotFound("Ничего не найдено", $"Код «{value}» не соответствует ячейке или товару.");
+        var stock = await db.Stock.AsNoTracking().Where(s => s.ProductId == product.Id && s.Quantity > 0 && (visible == null || visible.Contains(s.WarehouseId))
+                && (!ctx.IsSeller || s.SellerId == ctx.OrganizationId))
             .OrderBy(s => EF.Property<long>(s, "Seq")).ToListAsync(ct);
         var locationIds = stock.Select(s => s.LocationId).ToList();
         var codes = await db.Locations.AsNoTracking().Where(l => locationIds.Contains(l.Id)).ToDictionaryAsync(l => l.Id, l => l.Code, ct);

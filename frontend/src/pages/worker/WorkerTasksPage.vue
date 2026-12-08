@@ -61,6 +61,7 @@ const start = useMutation({
   mutationFn: () => tasksApi.start(task.value!.id),
   onSuccess: (t) => {
     task.value = t
+    qc.setQueryData(['task', t.id], t)
     focusInput()
   },
   onError: (e) => notify.error(e),
@@ -70,6 +71,7 @@ const scan = useMutation({
   onSuccess: (r, value) => {
     const wasLocation = step.value && value.toUpperCase() === step.value.locationCode.toUpperCase()
     task.value = r.task
+    qc.setQueryData(['task', r.task.id], r.task)
     if (wasLocation) locationConfirmed.value = true
     feedback.value = { ok: true, text: r.message }
     code.value = ''
@@ -92,7 +94,9 @@ const complete = useMutation({
   mutationFn: () => tasksApi.complete(task.value!.id),
   onSuccess: (t) => {
     notify.success('Задание выполнено', `${t.number} · ${t.units} шт`)
-    void qc.invalidateQueries({ queryKey: ['work-tasks'] })
+    qc.setQueryData(['task', t.id], t)
+    for (const key of ['work-tasks', 'orders', 'orders-summary', 'tasks', 'tasks-summary', 'dashboard'])
+      void qc.invalidateQueries({ queryKey: [key] })
     back()
   },
   onError: (e) => notify.error(e),

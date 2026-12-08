@@ -41,7 +41,7 @@ const mutation = useMutation({
   mutationFn: (action: InboundAction) => inboundApi.action(id.value, action),
   onSuccess: (updated: InboundShipment) => {
     queryClient.setQueryData(queryKey.value, updated)
-    for (const key of ['inbound', 'inbound-summary', 'dashboard', 'notifications']) {
+    for (const key of ['inbound', 'inbound-summary', 'dashboard', 'notifications', 'tasks', 'tasks-summary']) {
       void queryClient.invalidateQueries({ queryKey: [key] })
     }
     if (updated.status === 'placed') {

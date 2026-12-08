@@ -756,6 +756,7 @@ export const taskHandlers = [
       const t = tasks.find(param(params, 'id'))
       const visible = visibleWarehouseIds(ctx)
       if (!t || (visible && !visible.has(t.warehouseId))) return problem(404, 'Задание не найдено')
+      if (ctx.org?.type === 'seller') return problem(404, 'Задание не найдено')
       if (WORKERS.includes(ctx.role) && ctx.role !== 'fc_supervisor' && t.assigneeId !== ctx.user.id)
         return problem(404, 'Задание не найдено')
       return HttpResponse.json(toDetails(t))
@@ -1084,15 +1085,18 @@ export const taskHandlers = [
       const now = new Date().toISOString()
       const next = tasks.upsert({ ...t, status: 'done', finishedAt: now })
       if (t.type === 'picking') {
+        let added = tasks.all.length
         for (const id of t.orderIds) {
           const o = db.data.orders.find((x) => x.id === id)
-          if (!o) continue
+          if (!o || o.status !== 'picking') continue
           db.upsert('orders', { ...o, status: 'picked' })
+          if (tasks.all.some((x) => x.id === `tsk_p${o.id}`)) continue
           const pak = locationsOf(o.warehouseId, 'PAK')[0]?.id
           const items = pickItems([o]).map((it) => ({ ...it, locationId: pak ?? it.locationId }))
+          added += 1
           tasks.upsert({
             id: `tsk_p${o.id}`,
-            number: `T-${String(Date.now()).slice(-6)}`,
+            number: `T-${String(100000 + added * 7 + 3).slice(-6)}`,
             type: 'packing',
             status: 'new',
             priority: t.priority,
@@ -1121,7 +1125,12 @@ export const taskHandlers = [
       )
       if (location) {
         const zone = db.data.zones.find((z) => z.id === location.zoneId)
-        const rows = db.data.stock.filter((s) => s.locationId === location.id && s.quantity > 0)
+        const rows = db.data.stock.filter(
+          (s) =>
+            s.locationId === location.id &&
+            s.quantity > 0 &&
+            (ctx.org?.type !== 'seller' || s.sellerId === ctx.org.id),
+        )
         const result: LookupResult = {
           kind: 'location',
           title: `Ячейка ${location.code}`,
@@ -1140,12 +1149,18 @@ export const taskHandlers = [
         return HttpResponse.json(result)
       }
       const product = db.data.products.find(
-        (p) => p.barcode === code || p.sku.toUpperCase() === code.toUpperCase(),
+        (p) =>
+          (p.barcode === code || p.sku.toUpperCase() === code.toUpperCase()) &&
+          (ctx.org?.type !== 'seller' || p.sellerId === ctx.org.id),
       )
       if (product) {
         const locs = new Map(db.data.locations.map((loc) => [loc.id, loc]))
         const rows = db.data.stock.filter(
-          (s) => s.productId === product.id && s.quantity > 0 && (!visible || visible.has(s.warehouseId)),
+          (s) =>
+            s.productId === product.id &&
+            s.quantity > 0 &&
+            (!visible || visible.has(s.warehouseId)) &&
+            (ctx.org?.type !== 'seller' || s.sellerId === ctx.org.id),
         )
         const result: LookupResult = {
           kind: 'product',
