@@ -31,7 +31,7 @@ for (const role of Object.keys(ACCOUNTS) as Role[]) {
       await waitReady(page)
       if (href.startsWith('/work')) {
         // Кабинет работника (ТСД): заголовок экрана в шапке, h1 нет — проверяем шапку и содержимое
-        await expect(page.getByRole('banner')).toContainText(/Мои задания|Сканер/)
+        await expect(page.getByRole('banner')).toContainText(/Мои задания|Сканер|Возвраты/)
         await expect(page.getByRole('main')).not.toBeEmpty()
       } else await expect(page.locator('main h1').first()).toBeVisible()
       await expect(page.getByText('Не удалось загрузить данные')).toHaveCount(0)
