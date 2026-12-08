@@ -1,4 +1,5 @@
 using Wms.Application.Abstractions;
+using Wms.Application.Common;
 using Wms.Domain.Enums;
 
 namespace Wms.Application.Auth;
@@ -28,6 +29,8 @@ public sealed class RequestContextResolver(IUserRepository users, IOrganizationR
     {
         var user = await users.FindByIdAsync(userId, ct);
         if (user is null) return null;
+        if (user.IsBlocked)
+            throw AppException.Unauthorized("Учётная запись заблокирована", "Обратитесь к администратору платформы.");
         if (user.IsPlatformAdmin) return new RequestContext(user.Id, null, Role.PlatformAdmin, null);
         var membership = user.ResolveMembership(organizationIdHeader);
         if (membership is null) return null;

@@ -252,11 +252,28 @@ export const returnsHandlers = [
           if (r.status !== 'inspected') return problem(409, 'Закрыть можно только оценённый возврат')
           // Годный товар возвращается в остаток (в ячейку приёмки), брак — в карантин
           for (const line of r.lines) {
+            if (!line.grade || !RETURN_GRADES[line.grade].restock) continue
             const stock = db.data.stock.find(
               (s) => s.productId === line.productId && s.warehouseId === r.warehouseId,
             )
-            if (stock && line.grade && RETURN_GRADES[line.grade].restock)
+            if (stock) {
               db.upsert('stock', { ...stock, quantity: stock.quantity + line.quantity })
+              continue
+            }
+            const storageZone = db.data.zones.find((z) => z.warehouseId === r.warehouseId && z.type === 'storage')
+            const location = db.data.locations.find(
+              (l) => l.warehouseId === r.warehouseId && l.zoneId === storageZone?.id,
+            )
+            if (!location) continue
+            db.upsert('stock', {
+              id: `stk_${line.productId}_${r.warehouseId}_${r.id}`,
+              productId: line.productId,
+              sellerId: r.sellerId,
+              warehouseId: r.warehouseId,
+              locationId: location.id,
+              quantity: line.quantity,
+              reserved: 0,
+            })
           }
           return { ...r, status: 'closed' }
         }),

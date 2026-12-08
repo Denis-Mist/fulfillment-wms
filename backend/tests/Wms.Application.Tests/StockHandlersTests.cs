@@ -50,7 +50,7 @@ public class StockHandlersTests : IDisposable
     private StockReadModel Read => new(_db, new WarehouseScope(_db));
     private StockQueryHandler Queries => new(_db, Read, new WarehouseScope(_db), new Orders.OrderSales(new Orders.OrderScope(_db, new WarehouseScope(_db))), _clock);
     private StockCommandHandler Commands => new(_db, Read, _clock, _ids);
-    private StockOperationQueryHandler Ops => new(_db, new WarehouseScope(_db), _clock);
+    private StockOperationQueryHandler Ops => new(_db, new WarehouseScope(_db), Read, _clock);
     private static StockQuery Q(StockStatus? status = null) => new(new PageQuery(), null, null, null, status);
 
     [Fact]
@@ -158,5 +158,27 @@ public class StockHandlersTests : IDisposable
         Assert.Equal(2, summary.Errors.Single(e => e.Reason == ErrorReason.Shortage).Quantity);
         Assert.Equal(2, (await Ops.ListAsync(Fc, new OperationQuery(new PageQuery(), null, null, "stk_1"), default)).Total);
         Assert.Equal(0, (await Ops.ListAsync(Other, new OperationQuery(new PageQuery(), null, null, null), default)).Total);
+    }
+
+    [Fact]
+    public async Task Writeoff_of_whole_free_row_removes_it()
+    {
+        await Commands.WriteoffAsync(Fc, new WriteoffInput("stk_3", 2, "defect", null), default);
+        Assert.DoesNotContain(_db.Stock, s => s.Id == "stk_3");
+    }
+
+    [Fact]
+    public async Task Seller_does_not_see_another_sellers_operations_by_stock_id()
+    {
+        _db.Products.Add(new Product("prd_o", "org_o", "ZZZ-9", "Чужой", "Еда", "999", null, 10, 100, 0.5, false, false));
+        _db.Stock.Add(new StockItem("stk_o", "prd_o", "org_o", "wh_1", "l_a", 4, 0));
+        _db.StockOperations.Add(new StockOperation("op_o", "OP-1", OperationType.Writeoff, Now, "Кто-то", "wh_1", "Склад",
+            "prd_o", "ZZZ-9", "Чужой", "Другой", -1));
+        _db.Contracts.Add(new Contract("ctr_o", "org_fc", "org_o", ["wh_1"], Now));
+        _db.SaveChanges();
+
+        Assert.Equal(0, (await Ops.ListAsync(Seller, new OperationQuery(new PageQuery(), null, null, "stk_o"), default)).Total);
+        Assert.Equal(1, (await Ops.ListAsync(Fc, new OperationQuery(new PageQuery(), null, null, "stk_o"), default)).Total);
+        Assert.Equal(0, (await Ops.SummaryAsync(Seller, null, default)).Last30Days);
     }
 }

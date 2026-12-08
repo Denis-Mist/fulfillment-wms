@@ -33,7 +33,7 @@ public static class StockRoles
     public static readonly Role[] Operations = [.. InboundRoles.FcOffice, Role.FcReceiver];
 }
 
-public sealed class StockOperationQueryHandler(IAppDbContext db, WarehouseScope warehouses, IClock clock)
+public sealed class StockOperationQueryHandler(IAppDbContext db, WarehouseScope warehouses, StockReadModel stock, IClock clock)
 {
     private static readonly ErrorReason[] Reasons = [ErrorReason.Defect, ErrorReason.Shortage, ErrorReason.Missort, ErrorReason.Expired];
 
@@ -44,7 +44,9 @@ public sealed class StockOperationQueryHandler(IAppDbContext db, WarehouseScope 
         if (!string.IsNullOrEmpty(q.StockId))
         {
             var s = await db.Stock.AsNoTracking().FirstOrDefaultAsync(x => x.Id == q.StockId, ct);
-            items = s is null ? [] : items.Where(o => o.ProductId == s.ProductId && o.WarehouseId == s.WarehouseId).ToList();
+            items = s is null || !await stock.CanSeeAsync(ctx, s, ct)
+                ? []
+                : items.Where(o => o.ProductId == s.ProductId && o.WarehouseId == s.WarehouseId).ToList();
         }
         var term = q.Page.Term;
         var filtered = items.Where(o => term.Length == 0 || new[] { o.Number, o.Sku, o.ProductName, o.ActorName, o.FromLocationCode, o.ToLocationCode }
@@ -71,6 +73,11 @@ public sealed class StockOperationQueryHandler(IAppDbContext db, WarehouseScope 
         var query = db.StockOperations.AsNoTracking();
         if (!string.IsNullOrEmpty(warehouseId)) query = query.Where(o => o.WarehouseId == warehouseId);
         if (visible is not null) query = query.Where(o => visible.Contains(o.WarehouseId));
+        if (ctx.IsSeller && ctx.OrganizationId is { } sellerId)
+        {
+            var own = db.Products.AsNoTracking().Where(p => p.SellerId == sellerId).Select(p => p.Id);
+            query = query.Where(o => own.Contains(o.ProductId));
+        }
         return await query.OrderBy(o => EF.Property<long>(o, "Seq")).ToListAsync(ct);
     }
 
@@ -134,6 +141,7 @@ public sealed class StockCommandHandler(IAppDbContext db, StockReadModel stock, 
         if (quantity > s.Free) throw AppException.Conflict("Нельзя списать больше свободного остатка", $"Свободно {s.Free} шт.");
         var snapshot = await stock.ToDtoAsync(s, ct);
         s.Take(quantity);
+        if (s.IsEmpty) db.Stock.Remove(s);
         return await RecordAsync(ctx, snapshot, clock.UtcNow, OperationType.Writeoff, -quantity, snapshot.LocationCode, null,
             reason: reason, comment: input.Comment, ct: ct);
     }

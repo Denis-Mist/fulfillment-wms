@@ -44,6 +44,29 @@ public class AuthHandlersTests
     }
 
     [Fact]
+    public async Task Login_of_blocked_user_returns_401()
+    {
+        var user = new User("u", "a@b.ru", "hash:right", "N", null, false);
+        user.Block();
+        _users.FindByEmailAsync("a@b.ru", default).Returns(user);
+        var handler = new LoginHandler(_users, _hasher, _tokens, new CurrentUserMapper(_orgs));
+        var ex = await Assert.ThrowsAsync<AppException>(() => handler.HandleAsync(new LoginRequest("a@b.ru", "right"), default));
+        Assert.Equal((401, "Учётная запись заблокирована"), (ex.Status, ex.Title));
+    }
+
+    [Fact]
+    public async Task Blocked_user_cannot_resolve_context_or_profile()
+    {
+        var user = new User("u", "a@b.ru", "h", "N", null, false);
+        user.Block();
+        _users.FindByIdAsync("u", default).Returns(user);
+        var ex = await Assert.ThrowsAsync<AppException>(() => new RequestContextResolver(_users, _orgs).ResolveAsync("u", null, default));
+        Assert.Equal(401, ex.Status);
+        var me = await Assert.ThrowsAsync<AppException>(() => new GetCurrentUserHandler(_users, new CurrentUserMapper(_orgs)).HandleAsync("u", default));
+        Assert.Equal("Учётная запись заблокирована", me.Title);
+    }
+
+    [Fact]
     public async Task Login_success_returns_token_and_user()
     {
         _users.FindByEmailAsync("a@b.ru", default).Returns(new User("u", "a@b.ru", "hash:right", "N", null, false));

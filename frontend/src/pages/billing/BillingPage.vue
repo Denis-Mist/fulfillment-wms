@@ -83,7 +83,7 @@ const canEditTariff = computed(
 )
 
 const refresh = () => {
-  for (const key of ['billing-acts', 'billing-summary']) void qc.invalidateQueries({ queryKey: [key] })
+  for (const key of ['billing-acts', 'billing-summary', 'billing-charges']) void qc.invalidateQueries({ queryKey: [key] })
 }
 const issue = useMutation({
   mutationFn: (id: string) => billingApi.issueAct(id),

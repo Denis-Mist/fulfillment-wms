@@ -41,6 +41,8 @@ public sealed class StaffHandler(IAppDbContext db, IUnitOfWork uow, IClock clock
             || !await db.Warehouses.AnyAsync(w => w.Id == input.WarehouseId && w.OrganizationId == ctx.OrganizationId, ct))
             throw AppException.Unprocessable("Выберите склад");
         if (profile.Id == ctx.UserId && !input.Active) throw AppException.Unprocessable("Нельзя деактивировать себя");
+        // Role — non-nullable enum: пропущенное поле десериализуется в 0 (PlatformAdmin).
+        if (!RoleRules.FulfillmentRoles.Contains(input.Role)) throw AppException.Unprocessable("Выберите роль");
         var zones = (await db.Zones.AsNoTracking().Where(z => z.WarehouseId == input.WarehouseId).Select(z => z.Id).ToListAsync(ct)).ToHashSet();
         profile.Update(input.Role, input.WarehouseId, input.ZoneIds ?? [], zones, input.Skills ?? [], input.Active);
         await uow.SaveChangesAsync(ct);

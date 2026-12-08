@@ -60,6 +60,9 @@ public class FboHandlerTests : IDisposable
         Assert.Equal("Выберите склад маркетплейса", (await Assert.ThrowsAsync<AppException>(() => Handler.CreateAsync(Seller, Input(1, "Ozon Тверь"), default))).Title);
         var lack = await Assert.ThrowsAsync<AppException>(() => Handler.CreateAsync(Seller, Input(14), default));
         Assert.Equal("BBB-1: доступно 13 шт.", lack.Detail);
+        var split = await Assert.ThrowsAsync<AppException>(() => Handler.CreateAsync(Seller,
+            new FboInput(FboMarketplace.Wb, "WB Казань", "wh_1", Now.AddDays(2), [new FboLineInput("prd_1", 10), new FboLineInput("prd_1", 10)]), default));
+        Assert.Equal("BBB-1: доступно 13 шт.", split.Detail);
         Assert.Equal("Выберите склад фулфилмента", (await Assert.ThrowsAsync<AppException>(() => Handler.CreateAsync(Other, Input(1), default))).Title);
 
         var created = await Handler.CreateAsync(Seller, Input(13), default);

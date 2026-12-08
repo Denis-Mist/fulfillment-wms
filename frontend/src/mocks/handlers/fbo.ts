@@ -252,21 +252,23 @@ export const fboHandlers = [
           return problem(422, 'Выберите склад маркетплейса')
         const lines = (input.lines ?? []).filter((x) => x.quantity > 0)
         if (!lines.length) return problem(422, 'Добавьте товары в заявку')
-        for (const line of lines) {
+        const requested = new Map<string, number>()
+        for (const line of lines) requested.set(line.productId, (requested.get(line.productId) ?? 0) + line.quantity)
+        for (const [productId, quantity] of requested) {
           const available = db.data.stock
             .filter(
               (s) =>
-                s.productId === line.productId &&
+                s.productId === productId &&
                 s.warehouseId === input.warehouseId &&
                 s.sellerId === ctx.org!.id,
             )
             .reduce((a, s) => a + s.quantity - s.reserved, 0)
-          if (line.quantity > available) {
-            const p = lookups().products.get(line.productId)
+          if (quantity > available) {
+            const p = lookups().products.get(productId)
             return problem(
               422,
               'Недостаточно товара',
-              `${p?.sku ?? line.productId}: доступно ${available} шт.`,
+              `${p?.sku ?? productId}: доступно ${available} шт.`,
             )
           }
         }

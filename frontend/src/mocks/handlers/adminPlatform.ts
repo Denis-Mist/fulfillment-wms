@@ -15,12 +15,12 @@ import { DAY } from '../db/seed'
 import { db } from '../db/store'
 import type { UserRecord } from '../db/types'
 import { localCollection } from '../lib/collection'
+import { userFlags } from '../lib/userFlags'
 import { readJson, listParams, paginate, param, problem, sortItems, withAuth, type MockContext } from '../lib/http'
 import { api } from './api'
 
 const adminOnly = { roles: ['platform_admin' as const] }
 
-const userFlags = localCollection<{ id: string; blocked: boolean }>('admin-user-flags', () => [])
 const auditLog = localCollection<AuditEvent>('admin-audit', () => [])
 
 const REFERENCE_SEED: [ReferenceKind, string, string, string?][] = [

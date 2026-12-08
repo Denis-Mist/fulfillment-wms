@@ -12,6 +12,8 @@ public sealed class LoginHandler(IUserRepository users, IPasswordHasher hasher, 
         var user = email.Length == 0 ? null : await users.FindByEmailAsync(email, ct);
         if (user is null || !hasher.Verify(user.PasswordHash, request.Password ?? string.Empty))
             throw AppException.Unauthorized("Неверный email или пароль", "Проверьте данные и попробуйте ещё раз.");
+        if (user.IsBlocked)
+            throw AppException.Unauthorized("Учётная запись заблокирована", "Обратитесь к администратору платформы.");
         return new AuthResponse(tokens.CreateAccessToken(user), await mapper.MapAsync(user, ct));
     }
 }

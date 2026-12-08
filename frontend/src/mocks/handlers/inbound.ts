@@ -48,8 +48,13 @@ function applyAction(record: InboundRecord, action: InboundAction, actorName: st
   if (action === 'complete_receiving') {
     const r = createRandom(Date.now())
     for (const line of next.lines) {
-      if (line.receivedQty === 0) line.receivedQty = line.expectedQty - (r.bool(0.15) ? r.int(1, 4) : 0)
-      line.defectQty = r.bool(0.08) ? r.int(1, 2) : 0
+      if (line.receivedQty === 0) {
+        const shortageCap = Math.min(4, line.expectedQty)
+        const shortage = shortageCap > 0 && r.bool(0.15) ? r.int(1, shortageCap) : 0
+        line.receivedQty = Math.max(0, line.expectedQty - shortage)
+      }
+      const defectCap = Math.min(2, line.receivedQty)
+      line.defectQty = defectCap > 0 && r.bool(0.08) ? r.int(1, defectCap) : 0
     }
     const expected = next.lines.reduce((s, l) => s + l.expectedQty, 0)
     const received = next.lines.reduce((s, l) => s + l.receivedQty, 0)

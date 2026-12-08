@@ -129,8 +129,15 @@ const operations = localCollection<StockOperation>('stock-operations', seedOpera
 
 function scopedOperations(ctx: MockContext, warehouseId?: string | null): StockOperation[] {
   const visible = visibleWarehouseIds(ctx)
+  const ownProducts =
+    ctx.org?.type === 'seller'
+      ? new Set(db.data.products.filter((p) => p.sellerId === ctx.org!.id).map((p) => p.id))
+      : null
   return operations.all.filter(
-    (o) => (!warehouseId || o.warehouseId === warehouseId) && (!visible || visible.has(o.warehouseId)),
+    (o) =>
+      (!warehouseId || o.warehouseId === warehouseId) &&
+      (!visible || visible.has(o.warehouseId)) &&
+      (!ownProducts || ownProducts.has(o.productId)),
   )
 }
 
@@ -313,7 +320,10 @@ export const stockHandlers = [
       const stockId = q.get('stockId')
       if (stockId) {
         const s = db.data.stock.find((x) => x.id === stockId)
-        items = s ? items.filter((o) => o.productId === s.productId && o.warehouseId === s.warehouseId) : []
+        items =
+          s && canSee(ctx, s)
+            ? items.filter((o) => o.productId === s.productId && o.warehouseId === s.warehouseId)
+            : []
       }
       if (search)
         items = items.filter((o) =>
@@ -497,7 +507,9 @@ export const stockHandlers = [
           return problem(422, 'Количество должно быть больше нуля')
         if (input.quantity > free)
           return problem(409, 'Нельзя списать больше свободного остатка', `Свободно ${free} шт.`)
-        db.upsert('stock', { ...s, quantity: s.quantity - input.quantity })
+        const left = s.quantity - input.quantity
+        if (left === 0 && s.reserved === 0) db.remove('stock', s.id)
+        else db.upsert('stock', { ...s, quantity: left })
         return HttpResponse.json(
           record(ctx, s, {
             type: 'writeoff',

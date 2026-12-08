@@ -40,7 +40,8 @@ function resetData() {
     acceptProps: { label: 'Сбросить', severity: 'danger' },
     rejectProps: { label: 'Отмена', severity: 'secondary', outlined: true },
     accept: async () => {
-      await session.resetDemo()
+      const dest = await session.resetDemo()
+      if (dest === 'home') await router.replace('/')
     },
   })
 }

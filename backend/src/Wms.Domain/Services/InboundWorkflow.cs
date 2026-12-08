@@ -58,11 +58,13 @@ public static class InboundTaskPlanner
         return created;
     }
 
-    /// <summary>Позиции задания: приёмка — ожидаемое кол-во в зоне RCV, размещение — годное (не меньше 1) по ячейкам STR.</summary>
+    /// <summary>Позиции задания: приёмка — ожидаемое кол-во в зоне RCV, размещение — годное (&gt; 0) по ячейкам STR.</summary>
     public static IReadOnlyList<TaskItem> ItemsFor(InboundShipment shipment, TaskType type, InboundLocations locations) =>
-        shipment.Lines.Select((line, idx) => type == TaskType.Putaway
-                ? new TaskItem(line.ProductId, locations.StorageFor(idx), Math.Max(1, line.GoodQty))
-                : new TaskItem(line.ProductId, locations.ReceivingLocationId ?? string.Empty, line.ExpectedQty))
+        shipment.Lines.Select((line, idx) => (line, idx))
+            .Where(x => type != TaskType.Putaway || x.line.GoodQty > 0)
+            .Select(x => type == TaskType.Putaway
+                ? new TaskItem(x.line.ProductId, locations.StorageFor(x.idx), x.line.GoodQty)
+                : new TaskItem(x.line.ProductId, locations.ReceivingLocationId ?? string.Empty, x.line.ExpectedQty))
             .ToList();
 }
 

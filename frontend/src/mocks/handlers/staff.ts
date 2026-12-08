@@ -1,4 +1,5 @@
 import { http, HttpResponse } from 'msw'
+import { FC_OFFICE_ROLES, WORKER_ROLES } from '@/modules/auth/roles'
 import type { Role } from '@/modules/auth/types'
 import type { Employee, EmployeeInput, Shift, Skill, StaffResponse } from '@/modules/staff/types'
 import { DAY } from '../db/seed'
@@ -166,6 +167,8 @@ export const staffHandlers = [
         const input = (await readJson(request)) as EmployeeInput
         if (!db.data.warehouses.some((w) => w.id === input.warehouseId && w.organizationId === ctx.org!.id))
           return problem(422, 'Выберите склад')
+        if (!input.role || ![...FC_OFFICE_ROLES, ...WORKER_ROLES].includes(input.role))
+          return problem(422, 'Выберите роль')
         if (rec.id === ctx.user.id && !input.active) return problem(422, 'Нельзя деактивировать себя')
         const zones = new Set(
           db.data.zones.filter((z) => z.warehouseId === input.warehouseId).map((z) => z.id),

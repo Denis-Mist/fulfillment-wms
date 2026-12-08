@@ -263,11 +263,13 @@ function seedTasks(): TaskRecord[] {
       for (const inbound of db.data.inbound.filter((r) => r.warehouseId === wh.id)) {
         if (!['arrived', 'receiving', 'received'].includes(inbound.status)) continue
         const isPutaway = inbound.status === 'received'
-        const items = inbound.lines.map((line, idx) => ({
-          productId: line.productId,
-          locationId: isPutaway ? (str[(idx * 7) % Math.max(1, str.length)]?.id ?? '') : (rcv[0]?.id ?? ''),
-          quantity: isPutaway ? Math.max(1, line.receivedQty - line.defectQty) : line.expectedQty,
-        }))
+        const items = inbound.lines
+          .map((line, idx) => ({
+            productId: line.productId,
+            locationId: isPutaway ? (str[(idx * 7) % Math.max(1, str.length)]?.id ?? '') : (rcv[0]?.id ?? ''),
+            quantity: isPutaway ? Math.max(0, line.receivedQty - line.defectQty) : line.expectedQty,
+          }))
+          .filter((item) => item.quantity > 0)
         const type: TaskType = isPutaway ? 'putaway' : 'receiving'
         const inWork = inbound.status === 'receiving'
         push({

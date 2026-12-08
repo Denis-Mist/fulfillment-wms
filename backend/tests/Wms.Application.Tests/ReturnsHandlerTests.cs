@@ -68,4 +68,19 @@ public class ReturnsHandlerTests : IDisposable
         Assert.Equal(5, _db.Stock.Single(s => s.Id == "stk_2").Quantity);
         await Assert.ThrowsAsync<AppException>(() => Handler.CloseAsync(Fc, "ret_1", default));
     }
+
+    [Fact]
+    public async Task Close_creates_stock_when_the_sku_is_not_on_the_warehouse()
+    {
+        _db.Zones.Add(new Zone("z_str", "wh_1", "STR", "Хранение", ZoneType.Storage));
+        _db.Locations.Add(new StorageLocation("l_new", "wh_1", "z_str", "A-01", 0, 0, 1, 100));
+        _db.Products.Add(new Product("prd_x", "org_s", "XXX-1", "Новый", "Еда", "999", null, 10, 100, 0.5, false, false));
+        _db.Returns.Add(new CustomerReturn("ret_x", "ВЗ-9", "ord_z", ReturnReason.Size, ReturnStatus.Inspected, "org_s", "wh_1",
+            Now, Now, Now, "Иван", null, 1, [new ReturnLine("prd_x", 4, ReturnGrade.Resale)]));
+        _db.SaveChanges();
+
+        await Handler.CloseAsync(Fc, "ret_x", default);
+        var row = Assert.Single(_db.Stock, s => s.ProductId == "prd_x");
+        Assert.Equal((4, "l_new", "org_s"), (row.Quantity, row.LocationId, row.SellerId));
+    }
 }

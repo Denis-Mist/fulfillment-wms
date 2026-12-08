@@ -29,8 +29,13 @@ public sealed class RandomReceivingInspectorFactory : IReceivingInspectorFactory
     {
         public ReceivingResult Inspect(InboundLine line)
         {
-            var received = line.ReceivedQty == 0 ? line.ExpectedQty - (r.Bool(0.15) ? r.Int(1, 4) : 0) : line.ReceivedQty;
-            return new ReceivingResult(received, r.Bool(0.08) ? r.Int(1, 2) : 0);
+            var shortageCap = Math.Min(4, line.ExpectedQty);
+            var received = line.ReceivedQty == 0
+                ? line.ExpectedQty - (shortageCap > 0 && r.Bool(0.15) ? r.Int(1, shortageCap) : 0)
+                : line.ReceivedQty;
+            if (received < 0) received = 0;
+            var defectCap = Math.Min(2, received);
+            return new ReceivingResult(received, defectCap > 0 && r.Bool(0.08) ? r.Int(1, defectCap) : 0);
         }
     }
 }

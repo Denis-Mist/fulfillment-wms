@@ -59,6 +59,18 @@ public class InboundTests
     }
 
     [Fact]
+    public void Receiving_clamps_negative_shortage_and_defect_above_received()
+    {
+        var s = new InboundShipment("inb_1", "ПС-00001", InboundStatus.Receiving, "org_s", "wh_1", Now, Now,
+            PackageType.Boxes, 1, null, null, null, [new InboundLine("inb_1_ln1", "prd_1", 2)], []);
+        s.Apply(InboundAction.CompleteReceiving, "Иван", Now, new FixedInspector(4, 3));
+        var line = Assert.Single(s.Lines);
+        Assert.Equal((0, 0), (line.ReceivedQty, line.DefectQty));
+        Assert.Equal(0, line.GoodQty);
+        Assert.Empty(InboundTaskPlanner.ItemsFor(s, TaskType.Putaway, Locations));
+    }
+
+    [Fact]
     public void Clean_receiving_has_no_discrepancy_event()
     {
         var s = Shipment(InboundStatus.Receiving);

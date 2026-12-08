@@ -2,6 +2,7 @@ import { http, HttpResponse } from 'msw'
 import type { LoginRequest, RegisterRequest } from '@/modules/auth/types'
 import { db } from '../db/store'
 import { handleBodyErrors, readJson, latency, problem, tokenFor, withAuth } from '../lib/http'
+import { isUserBlocked } from '../lib/userFlags'
 import { toCurrentUser } from '../lib/mappers'
 import { api } from './api'
 
@@ -29,6 +30,9 @@ export const authHandlers = [
     const user = db.data.users.find((u) => u.email.toLowerCase() === body.email?.trim().toLowerCase())
     if (!user || user.password !== body.password) {
       return problem(401, 'Неверный email или пароль', 'Проверьте данные и попробуйте ещё раз.')
+    }
+    if (isUserBlocked(user.id)) {
+      return problem(401, 'Учётная запись заблокирована', 'Обратитесь к администратору платформы.')
     }
     return HttpResponse.json({ accessToken: tokenFor(user.id), user: toCurrentUser(user, false) })
   })),

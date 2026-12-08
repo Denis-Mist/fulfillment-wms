@@ -60,7 +60,16 @@ const inspect = useMutation({
 })
 const close = useMutation({
   mutationFn: () => returnsApi.close(props.id!),
-  ...done('Возврат закрыт: годный товар возвращён в остаток'),
+  onSuccess: () => {
+    notify.success('Возврат закрыт: годный товар возвращён в остаток')
+    void qc.invalidateQueries({ queryKey: ['returns'] })
+    void qc.invalidateQueries({ queryKey: ['return'] })
+    void qc.invalidateQueries({ queryKey: ['returns-summary'] })
+    for (const key of ['stock', 'stock-summary', 'stock-operations', 'stock-operations-summary', 'fbo-stock']) {
+      void qc.invalidateQueries({ queryKey: [key] })
+    }
+  },
+  onError: (e: unknown) => notify.error(e),
 })
 
 const info = computed(() =>

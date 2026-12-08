@@ -28,8 +28,17 @@ public sealed class InboundLine
 
     internal void Inspect(ReceivingResult result)
     {
-        if (ReceivedQty == 0) ReceivedQty = result.Received;
-        DefectQty = result.Defect;
+        if (ReceivedQty == 0)
+        {
+            var received = result.Received;
+            if (received < 0) received = 0;
+            if (received > ExpectedQty) received = ExpectedQty;
+            ReceivedQty = received;
+        }
+        var defect = result.Defect;
+        if (defect < 0) defect = 0;
+        if (defect > ReceivedQty) defect = ReceivedQty;
+        DefectQty = defect;
     }
 }
 

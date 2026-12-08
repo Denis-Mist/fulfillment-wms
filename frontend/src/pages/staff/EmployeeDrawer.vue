@@ -9,11 +9,13 @@ import type { Employee, EmployeeInput, Skill } from '@/modules/staff/types'
 import { warehousesApi } from '@/modules/warehouses/api'
 import { useNotify } from '@/shared/composables/useNotify'
 import { useDemoLock } from '@/shared/composables/useDemoLock'
+import { useSessionStore } from '@/stores/session'
 
 import { formatDate, formatNumber } from '@/shared/lib/format'
 import InfoList from '@/shared/ui/InfoList.vue'
 
 const { isDemo, hint: demoHint } = useDemoLock()
+const session = useSessionStore()
 
 const props = defineProps<{ employee: Employee | null; editable: boolean }>()
 const visible = defineModel<boolean>('visible', { required: true })
@@ -35,7 +37,10 @@ watch(
       : null),
   { immediate: true },
 )
-const { data: warehouses } = useQuery({ queryKey: ['warehouses'], queryFn: () => warehousesApi.list() })
+const { data: warehouses } = useQuery({
+  queryKey: computed(() => ['warehouses', session.organizationId]),
+  queryFn: () => warehousesApi.list(),
+})
 const { data: zones } = useQuery({
   queryKey: computed(() => ['zones', form.value?.warehouseId]),
   queryFn: () => warehousesApi.zones(form.value!.warehouseId),

@@ -53,7 +53,7 @@ function targetOf(result: SearchResult): RouteLocationRaw | null {
   if (!router.hasRoute(routeName(cabinet.value, TARGET_SECTION[result.type]))) return null
   if (result.type === 'inbound') return to('inbound-detail', { id: result.id })
   if (result.type === 'order') return to('orders', undefined, { search: result.title })
-  return to('products')
+  return to('products', undefined, { search: result.title })
 }
 
 const navigationItems = computed<PaletteItem[]>(() =>

@@ -3,6 +3,7 @@ import type { Role } from '@/modules/auth/types'
 import type { Paged, SortOrder } from '@/shared/api/types'
 import { db } from '../db/store'
 import type { OrgRecord, UserRecord } from '../db/types'
+import { isUserBlocked } from './userFlags'
 
 export interface MockContext {
   user: UserRecord
@@ -109,6 +110,8 @@ export function resolveContext(request: Request): MockContext | Response {
   const parsed = parseMockToken(token)
   const user = parsed ? db.data.users.find((candidate) => candidate.id === parsed.userId) : undefined
   if (!user) return problem(401, 'Требуется авторизация')
+  if (isUserBlocked(user.id))
+    return problem(401, 'Учётная запись заблокирована', 'Обратитесь к администратору платформы.')
   if (user.isPlatformAdmin) return { user, org: null, role: 'platform_admin', isDemo: parsed!.isDemo }
 
   const organizationId = request.headers.get('X-Organization-Id')

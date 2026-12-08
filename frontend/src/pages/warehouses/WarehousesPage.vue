@@ -27,7 +27,7 @@ const session = useSessionStore()
 const { isDemo, hint: demoHint, lock: demoLock } = useDemoLock()
 
 const { data: warehouses, isPending: warehousesPending } = useQuery({
-  queryKey: ['warehouses'],
+  queryKey: computed(() => ['warehouses', session.organizationId]),
   queryFn: warehousesApi.list,
 })
 

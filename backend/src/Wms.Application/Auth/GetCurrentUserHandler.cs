@@ -8,6 +8,8 @@ public sealed class GetCurrentUserHandler(IUserRepository users, ICurrentUserMap
     public async Task<CurrentUserDto> HandleAsync(string userId, CancellationToken ct)
     {
         var user = await users.FindByIdAsync(userId, ct) ?? throw AppException.Unauthorized();
+        if (user.IsBlocked)
+            throw AppException.Unauthorized("Учётная запись заблокирована", "Обратитесь к администратору платформы.");
         return await mapper.MapAsync(user, ct);
     }
 }

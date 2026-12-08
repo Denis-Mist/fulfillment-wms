@@ -81,17 +81,42 @@ public sealed class ReturnsHandler(IAppDbContext db, IUnitOfWork uow, WarehouseS
             r.Inspect(input.Grades ?? new Dictionary<string, ReturnGrade>(), input.Comment, by, clock.UtcNow);
         }, ct);
 
-    /// <summary>Закрытие: годный товар возвращается в первую ячейку остатка товара на складе, брак — нет (как в моке).</summary>
+    /// <summary>Закрытие: годный товар добавляется к первой ячейке остатка на складе, а если её нет — в зону хранения. Брак не возвращается.</summary>
     public Task<ReturnDetailsDto> CloseAsync(RequestContext ctx, string id, CancellationToken ct) =>
         MutateAsync(ctx, id, async (r, token) =>
         {
+            var touched = new Dictionary<string, StockItem>();
             foreach (var line in r.Close())
             {
-                var stock = await db.Stock.Where(s => s.ProductId == line.ProductId && s.WarehouseId == r.WarehouseId)
-                    .OrderBy(s => EF.Property<long>(s, "Seq")).FirstOrDefaultAsync(token);
-                stock?.Receive(line.Quantity);
+                if (!touched.TryGetValue(line.ProductId, out var stock))
+                {
+                    stock = await db.Stock.Where(s => s.ProductId == line.ProductId && s.WarehouseId == r.WarehouseId)
+                        .OrderBy(s => EF.Property<long>(s, "Seq")).FirstOrDefaultAsync(token);
+                    if (stock is not null) touched[line.ProductId] = stock;
+                }
+                if (stock is not null)
+                {
+                    stock.Receive(line.Quantity);
+                    continue;
+                }
+                var locationId = await StorageLocationIdAsync(r.WarehouseId, token);
+                if (locationId is null) continue;
+                stock = new StockItem($"stk_{line.ProductId}_{r.WarehouseId}_{r.Id}", line.ProductId, r.SellerId,
+                    r.WarehouseId, locationId, line.Quantity, 0);
+                db.Stock.Add(stock);
+                touched[line.ProductId] = stock;
             }
         }, ct);
+
+    private async Task<string?> StorageLocationIdAsync(string warehouseId, CancellationToken ct)
+    {
+        var zoneIds = await db.Zones.AsNoTracking()
+            .Where(z => z.WarehouseId == warehouseId && z.Type == ZoneType.Storage)
+            .Select(z => z.Id).ToListAsync(ct);
+        if (zoneIds.Count == 0) return null;
+        return await db.Locations.AsNoTracking().Where(l => zoneIds.Contains(l.ZoneId))
+            .OrderBy(l => EF.Property<long>(l, "Seq")).Select(l => l.Id).FirstOrDefaultAsync(ct);
+    }
 
     private async Task<ReturnDetailsDto> MutateAsync(RequestContext ctx, string id, Func<CustomerReturn, CancellationToken, Task> action, CancellationToken ct)
     {

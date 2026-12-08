@@ -106,15 +106,16 @@ public sealed class FboHandler(IAppDbContext db, IUnitOfWork uow, WarehouseScope
             || !FboShipment.Destinations[marketplace].Contains(input.Destination)) throw AppException.Unprocessable("Выберите склад маркетплейса");
         var lines = (input.Lines ?? []).Where(x => x.Quantity > 0).ToList();
         if (lines.Count == 0) throw AppException.Unprocessable("Добавьте товары в заявку");
-        var productIds = lines.Select(x => x.ProductId).ToList();
+        var productIds = lines.Select(x => x.ProductId).Distinct().ToList();
         var stock = await db.Stock.AsNoTracking()
             .Where(s => productIds.Contains(s.ProductId) && s.WarehouseId == warehouseId && s.SellerId == sellerId).ToListAsync(ct);
-        foreach (var line in lines)
+        foreach (var group in lines.GroupBy(x => x.ProductId))
         {
-            var available = stock.Where(s => s.ProductId == line.ProductId).Sum(s => s.Free);
-            if (line.Quantity > available)
+            var requested = group.Sum(x => (long)x.Quantity);
+            var available = stock.Where(s => s.ProductId == group.Key).Sum(s => (long)s.Free);
+            if (requested > available)
             {
-                var sku = (await db.Products.AsNoTracking().FirstOrDefaultAsync(p => p.Id == line.ProductId, ct))?.Sku ?? line.ProductId;
+                var sku = (await db.Products.AsNoTracking().FirstOrDefaultAsync(p => p.Id == group.Key, ct))?.Sku ?? group.Key;
                 throw AppException.Unprocessable("Недостаточно товара", $"{sku}: доступно {available} шт.");
             }
         }

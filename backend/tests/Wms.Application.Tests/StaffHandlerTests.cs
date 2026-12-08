@@ -76,6 +76,9 @@ public class StaffHandlerTests : IDisposable
         Assert.Equal("Нельзя деактивировать себя", self.Title);
         Assert.Equal(404, (await Assert.ThrowsAsync<AppException>(() => Handler.UpdateAsync(Owner, "usr_n", new EmployeeInput(Role.FcPacker, "wh_1", [], [], true), default))).Status);
 
+        var role = await Assert.ThrowsAsync<AppException>(() => Handler.UpdateAsync(Owner, "usr_a", new EmployeeInput(Role.PlatformAdmin, "wh_1", [], [], true), default));
+        Assert.Equal("Выберите роль", role.Title);
+
         var dto = await Handler.UpdateAsync(Owner, "usr_a", new EmployeeInput(Role.FcPacker, "wh_2", ["z_1", "z_2"], [Skill.Packing], true), default);
         Assert.Equal(Role.FcPacker, dto.Role);
         Assert.Equal(45, dto.Norm);

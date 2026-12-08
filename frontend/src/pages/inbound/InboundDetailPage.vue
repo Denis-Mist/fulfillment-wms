@@ -44,6 +44,11 @@ const mutation = useMutation({
     for (const key of ['inbound', 'inbound-summary', 'dashboard', 'notifications']) {
       void queryClient.invalidateQueries({ queryKey: [key] })
     }
+    if (updated.status === 'placed') {
+      for (const key of ['stock', 'stock-summary', 'stock-operations', 'stock-operations-summary', 'fbo-stock']) {
+        void queryClient.invalidateQueries({ queryKey: [key] })
+      }
+    }
     notify.success('Готово', `Статус поставки: ${updated.events[updated.events.length - 1]?.title.toLowerCase()}`)
   },
   onError: (error) => notify.error(error),
